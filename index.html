@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrimeShield AI — CrewAI Agent Integration</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Inter', sans-serif; background: #0a0d1a; color: #e0e6ff; min-height: 100vh; overflow-x: hidden; }
+
+/* HEADER */
+header { background: linear-gradient(135deg, #0d1b3e, #1a0a3e); border-bottom: 1px solid #2a3a6e; padding: 18px 40px; display: flex; align-items: center; justify-content: space-between; }
+header h1 { font-size: 1.4rem; font-weight: 700; background: linear-gradient(90deg, #38bdf8, #a78bfa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.live-badge { background: #ff3b3b; color: #fff; font-size: 0.7rem; font-weight: 700; padding: 4px 12px; border-radius: 20px; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+/* LAYOUT */
+.container { display: grid; grid-template-columns: 1fr 400px; gap: 24px; padding: 28px 40px; max-width: 1500px; margin: 0 auto; height: calc(100vh - 80px); }
+
+/* LEFT PANEL (MAP & PIPELINE) */
+.left-panel { display: flex; flex-direction: column; gap: 24px; }
+.map-panel { background: linear-gradient(145deg, #0f1d3a, #12103a); border: 1px solid #1e2d5a; border-radius: 16px; padding: 24px; flex: 1; display: flex; flex-direction: column; }
+.map-panel h2 { font-size: 1rem; color: #94a3b8; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.05em; }
+.map-container { position: relative; flex: 1; background: linear-gradient(180deg, #0b1529 0%, #0d1f3c 100%); border-radius: 12px; border: 1px solid #1e3a5f; overflow: hidden; min-height: 300px; }
+
+/* MAP ELEMENTS */
+.map-container::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(56,189,248,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.06) 1px, transparent 1px); background-size: 50px 50px; }
+.sector { position: absolute; border: 1px solid rgba(56,189,248,0.18); border-radius: 4px; font-size: 0.65rem; color: rgba(148,163,184,0.5); padding: 4px 6px; }
+.crime-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); }
+.crime-dot.theft { background: #f59e0b; box-shadow: 0 0 8px #f59e0b80; }
+.crime-dot.assault { background: #ef4444; box-shadow: 0 0 8px #ef444480; }
+.crime-dot.vehicle { background: #8b5cf6; box-shadow: 0 0 8px #8b5cf680; }
+
+/* HOT ZONES & RINGS */
+.incident-ring { position: absolute; width: 60px; height: 60px; border-radius: 50%; border: 3px solid; transform: translate(-50%, -50%); animation: ringPulse 1.2s infinite; display: none; pointer-events: none; }
+.incident-ring.red { border-color: #ef4444; box-shadow: 0 0 20px #ef444460; }
+.incident-ring.amber { border-color: #f59e0b; box-shadow: 0 0 20px #f59e0b60; }
+@keyframes ringPulse { 0% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+.hotzone { position: absolute; border-radius: 50%; pointer-events: none; display: none; }
+
+/* AI PIPELINE BAR */
+.pipeline { display: flex; align-items: center; gap: 8px; margin-top: 20px; padding: 16px; background: rgba(15,30,70,0.5); border-radius: 12px; border: 1px solid #1e2d5a; justify-content: space-between; }
+.pipeline-step { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.7rem; color: #64748b; text-align: center; flex: 1; }
+.pipeline-step .step-icon { width: 36px; height: 36px; border-radius: 50%; background: rgba(30,45,90,0.8); border: 1px solid #2a3a6e; display: flex; align-items: center; justify-content: center; font-size: 1rem; transition: all 0.4s; }
+.pipeline-step.active .step-icon { border-color: #38bdf8; box-shadow: 0 0 12px #38bdf860; background: rgba(56,189,248,0.15); }
+.pipeline-step.active { color: #38bdf8; }
+.pipeline-step.done .step-icon { border-color: #4ade80; box-shadow: 0 0 12px #4ade8060; background: rgba(74,222,128,0.15); }
+.pipeline-step.done { color: #4ade80; }
+.pipeline-arrow { color: #2a3a6e; font-size: 0.8rem; }
+
+/* RIGHT PANEL (TERMINAL & CONTROLS) */
+.right-panel { display: flex; flex-direction: column; gap: 20px; }
+
+/* TERMINAL */
+.terminal-window { background: #0d1117; border: 1px solid #30363d; border-radius: 12px; display: flex; flex-direction: column; flex: 1; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+.terminal-header { background: #161b22; padding: 8px 16px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid #30363d; }
+.terminal-btn { width: 12px; height: 12px; border-radius: 50%; }
+.terminal-btn.close { background: #ff5f56; }
+.terminal-btn.min { background: #ffbd2e; }
+.terminal-btn.max { background: #27c93f; }
+.terminal-title { color: #8b949e; font-family: 'Inter', sans-serif; font-size: 0.75rem; margin-left: 8px; }
+.terminal-body { padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: #c9d1d9; overflow-y: auto; flex: 1; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; }
+.log-line { opacity: 0; animation: fadeIn 0.2s forwards; }
+.log-line.system { color: #58a6ff; }
+.log-line.agent { color: #7ee787; }
+.log-line.task { color: #d2a8ff; }
+.log-line.warning { color: #ff7b72; }
+@keyframes fadeIn { to { opacity: 1; } }
+
+/* CONTROLS */
+.controls { background: linear-gradient(145deg, #0f1d3a, #12103a); border: 1px solid #1e2d5a; border-radius: 12px; padding: 20px; }
+.btn { width: 100%; padding: 16px; border-radius: 10px; border: none; font-family: 'Inter', sans-serif; font-weight: 700; font-size: 1rem; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.btn-run { background: linear-gradient(135deg, #38bdf8, #8b5cf6); color: #fff; box-shadow: 0 4px 15px rgba(56,189,248,0.3); }
+.btn-run:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(56,189,248,0.5); }
+.btn-run:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn-reset { background: rgba(100,116,139,0.2); color: #94a3b8; border: 1px solid #1e2d5a; margin-top: 12px; font-size: 0.85rem; padding: 10px; }
+
+/* TOAST ALERT OVERLAY */
+.toast-container { position: fixed; top: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 12px; max-width: 380px; }
+.toast { background: linear-gradient(135deg, #1a0a0a, #2d0f0f); border: 1px solid #ef4444; border-radius: 14px; padding: 18px 20px; box-shadow: 0 8px 32px #ef444430; animation: toastIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); position: relative; overflow: hidden; }
+.toast.amber { background: linear-gradient(135deg, #1a1200, #2d1f00); border-color: #f59e0b; box-shadow: 0 8px 32px #f59e0b30; }
+.toast-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.toast-icon { font-size: 1.4rem; }
+.toast-title { font-weight: 700; font-size: 0.95rem; color: #fca5a5; }
+.toast.amber .toast-title { color: #fde68a; }
+.toast-body { font-size: 0.8rem; color: #cbd5e1; line-height: 1.5; }
+.toast-body strong { color: #e0e6ff; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(60px) scale(0.9); } to { opacity: 1; transform: translateX(0) scale(1); } }
+
+/* WA MODAL */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9998; display: none; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+.modal-overlay.show { display: flex; }
+.modal { background: linear-gradient(145deg, #0f1d3a, #12103a); border: 1px solid #1e2d5a; border-radius: 20px; padding: 32px; max-width: 440px; width: 90%; text-align: center; animation: modalIn 0.35s ease; }
+@keyframes modalIn { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: scale(1); } }
+.modal h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: 8px; }
+.modal p { font-size: 0.85rem; color: #94a3b8; line-height: 1.6; margin-bottom: 20px; }
+.wa-preview { background: #075e54; border-radius: 12px; padding: 16px; text-align: left; margin-bottom: 20px; font-size: 0.8rem; line-height: 1.6; color: #e9fbe5; white-space: pre-wrap; }
+.wa-preview .wa-header { font-weight: 700; color: #25d366; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.modal-btns { display: flex; gap: 12px; }
+.modal-btn { flex: 1; padding: 12px; border-radius: 10px; border: none; font-family: 'Inter', sans-serif; font-weight: 700; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; }
+.modal-btn.send { background: linear-gradient(135deg, #25d366, #128c7e); color: #fff; }
+.modal-btn.send:hover { transform: translateY(-2px); box-shadow: 0 8px 20px #25d36640; }
+.modal-btn.cancel { background: rgba(100,116,139,0.2); color: #94a3b8; border: 1px solid #1e2d5a; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛡️ CrimeShield AI — CrewAI Agent Integration Dashboard</h1>
+  <span class="live-badge">● LIVE MONITORING</span>
+</header>
+
+<div class="container">
+  
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+    <div class="map-panel">
+      <h2>📍 Delhi Crime Density Map — Agent Prediction View</h2>
+      <div class="map-container" id="mapContainer">
+        <!-- Sectors -->
+        <div class="sector" style="left:10%; top:10%; width:25%; height:28%;">Sector 3 – Rohini</div>
+        <div class="sector" style="left:40%; top:10%; width:25%; height:28%;">Sector 18 – Noida</div>
+        <div class="sector" style="left:68%; top:10%; width:28%; height:28%;">Connaught Place</div>
+        <div class="sector" style="left:10%; top:45%; width:30%; height:30%;">Dwarka Sector 7</div>
+        <div class="sector" style="left:45%; top:45%; width:25%; height:30%;">Lajpat Nagar</div>
+        <div class="sector" style="left:72%; top:45%; width:25%; height:30%;">Saket</div>
+        
+        <!-- Static background dots representing historical data -->
+        <div class="crime-dot theft" style="left:22%; top:22%;"></div>
+        <div class="crime-dot theft" style="left:55%; top:18%;"></div>
+        <div class="crime-dot assault" style="left:77%; top:22%;"></div>
+        <div class="crime-dot vehicle" style="left:25%; top:57%;"></div>
+        <div class="crime-dot assault" style="left:58%; top:60%;"></div>
+        <div class="crime-dot vehicle" style="left:48%; top:30%;"></div>
+        <div class="crime-dot assault" style="left:33%; top:70%;"></div>
+        <div class="crime-dot theft" style="left:44%; top:25%;"></div>
+        <div class="crime-dot vehicle" style="left:80%; top:55%;"></div>
+
+        <!-- Predicted Incident 1 (Sector 18) -->
+        <div class="incident-ring red" id="ring1" style="left:55%; top:18%;"></div>
+        <div class="hotzone" id="hotzone1" style="left:42%; top:8%; width:26%; height:32%; background: radial-gradient(ellipse, rgba(239,68,68,0.2), transparent 70%); border: 1px dashed rgba(239,68,68,0.5);"></div>
+
+        <!-- Predicted Incident 2 (Dwarka) -->
+        <div class="incident-ring amber" id="ring2" style="left:25%; top:57%;"></div>
+        <div class="hotzone" id="hotzone2" style="left:12%; top:42%; width:28%; height:32%; background: radial-gradient(ellipse, rgba(245,158,11,0.2), transparent 70%); border: 1px dashed rgba(245,158,11,0.5);"></div>
+      </div>
+
+      <!-- AI Pipeline -->
+      <div class="pipeline" id="pipeline">
+        <div class="pipeline-step" id="p1"><div class="step-icon">🔍</div>Profiling</div><div class="pipeline-arrow">→</div>
+        <div class="pipeline-step" id="p2"><div class="step-icon">📊</div>Multivariate</div><div class="pipeline-arrow">→</div>
+        <div class="pipeline-step" id="p3"><div class="step-icon">🧹</div>Anomaly</div><div class="pipeline-arrow">→</div>
+        <div class="pipeline-step" id="p4"><div class="step-icon">⏱️</div>Features</div><div class="pipeline-arrow">→</div>
+        <div class="pipeline-step" id="p5"><div class="step-icon">🎯</div>Selection</div><div class="pipeline-arrow">→</div>
+        <div class="pipeline-step" id="p6"><div class="step-icon">🚨</div>Alert</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="controls">
+      <button class="btn btn-run" id="runBtn" onclick="runCrewAI()">🚀 Initialize CrewAI Pipeline</button>
+      <button class="btn btn-reset" onclick="resetDemo()">↺ Reset Environment</button>
+    </div>
+
+    <!-- CrewAI Terminal -->
+    <div class="terminal-window">
+      <div class="terminal-header">
+        <div class="terminal-btn close"></div>
+        <div class="terminal-btn min"></div>
+        <div class="terminal-btn max"></div>
+        <div class="terminal-title">crewai_agent_runner.py</div>
+      </div>
+      <div class="terminal-body" id="terminal">
+        <div class="log-line system">$ python crew_agent.py</div>
+        <div class="log-line">Waiting to initialize CrewAI...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- WA MODAL -->
+<div class="modal-overlay" id="waModal">
+  <div class="modal">
+    <h2>📲 WhatsApp Alert Generated</h2>
+    <p>CrimeShield AI has generated a predictive alert. Tap <strong>Send to +91 9811420448</strong> to dispatch.</p>
+    <div class="wa-preview" id="waPreview">
+      <div class="wa-header">🛡️ CrimeShield AI Alert</div>
+      <span id="waMsg"></span>
+    </div>
+    <div class="modal-btns">
+      <button class="modal-btn cancel" onclick="closeModal()">Dismiss</button>
+      <button class="modal-btn send" onclick="sendWhatsApp()">📤 Send to +91 9811420448</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Mocking the terminal output sequence
+const sequence = [
+  { t: 500, type: 'system', text: '[CrewAI] Starting CrimeShield Crew execution...' },
+  { t: 1000, type: 'agent', step: 'p1', text: '▶ Agent: Data Cleaning Specialist' },
+  { t: 1500, type: 'task', text: '  Task: Profiling 100 historical records (The "What")...' },
+  { t: 2500, type: 'system', text: '  [Result] Theft: 42%, Assault: 31%, Vehicle Theft: 27%' },
+  { t: 3000, type: 'agent', step: 'p2', text: '▶ Agent: Spatial Analyst + Temporal Analyst' },
+  { t: 3500, type: 'task', text: '  Task: Multivariate overlay (The "Where & When")...' },
+  { t: 4500, type: 'system', text: '  [Result] High overlap detected in Sector 18 & Dwarka Sec 7.' },
+  { t: 5000, type: 'agent', step: 'p3', text: '▶ Agent: Data Cleaning Specialist' },
+  { t: 5500, type: 'task', text: '  Task: Detecting anomalies (The "Bad Data" trap)...' },
+  { t: 6500, type: 'warning', text: '  [Result] Fixed 3 GPS errors. Dropped 1 timestamp "26:00".' },
+  { t: 7000, type: 'agent', step: 'p4', text: '▶ Agent: Temporal Analyst' },
+  { t: 7500, type: 'task', text: '  Task: Extracting time features...' },
+  { t: 8500, type: 'system', text: '  [Result] Created cols: Hour, Is_Night_Shift, DayOfWeek.' },
+  { t: 9000, type: 'agent', step: 'p5', text: '▶ Agent: Predictive Intelligence Analyst' },
+  { t: 9500, type: 'task', text: '  Task: Feature selection (The "Final Focus") & Prediction...' },
+  { t: 10500, type: 'system', text: '  [Result] Predict 2 imminent incidents based on patterns.' },
+  { t: 11000, type: 'agent', step: 'p6', text: '▶ PREDICTIVE ALERTS DISPATCHED! Triggering UI Hooks...' }
+];
+
+const terminal = document.getElementById('terminal');
+let isRunning = false;
+let waQueue = [];
+
+function appendLog(className, text) {
+  const el = document.createElement('div');
+  el.className = `log-line ${className}`;
+  el.textContent = text;
+  terminal.appendChild(el);
+  terminal.scrollTop = terminal.scrollHeight;
+}
+
+function updatePipelineStep(stepId) {
+  ['p1','p2','p3','p4','p5','p6'].forEach(s => {
+    const el = document.getElementById(s);
+    if(el.classList.contains('active')) { el.classList.remove('active'); el.classList.add('done'); }
+  });
+  if(stepId) document.getElementById(stepId).classList.add('active');
+}
+
+function runCrewAI() {
+  if (isRunning) return;
+  isRunning = true;
+  document.getElementById('runBtn').disabled = true;
+  terminal.innerHTML = '<div class="log-line system">$ python crew_agent.py</div>';
+
+  sequence.forEach(item => {
+    setTimeout(() => {
+      appendLog(item.type, item.text);
+      if (item.step) updatePipelineStep(item.step);
+      
+      // On final step, trigger UI events
+      if (item.step === 'p6') {
+        setTimeout(triggerIncident1, 500);
+        setTimeout(triggerIncident2, 5000); // 5 seconds after the first one
+      }
+    }, item.t);
+  });
+}
+
+function triggerIncident1() {
+  document.getElementById('p6').classList.remove('active');
+  document.getElementById('p6').classList.add('done');
+  document.getElementById('hotzone1').style.display = 'block';
+  document.getElementById('ring1').style.display = 'block';
+  
+  const msg = `🛡️ *CrimeShield AI — CRITICAL ALERT*
+
+📍 *Location:* Sector 18, Noida
+🚗 *Crime Type:* Vehicle Theft (Predicted)
+🕒 *Time:* 23:42 hrs | Night Shift
+📌 *GPS:* 28.5355°N, 77.3910°E
+🎯 *Confidence:* 91%
+
+⚡ Immediate patrol deployment advised.
+Agent: Predictive Intelligence Analyst`;
+
+  showToast('red', '🚨', 'CRITICAL ALERT — Sector 18', 
+    '<strong>Vehicle Theft Predicted</strong><br>Confidence: 91% | Is_Night_Shift: <span style="color:#ef4444">TRUE</span>', msg);
+}
+
+function triggerIncident2() {
+  document.getElementById('hotzone2').style.display = 'block';
+  document.getElementById('ring2').style.display = 'block';
+  
+  const msg = `🛡️ *CrimeShield AI — WARNING ALERT*
+
+📍 *Location:* Dwarka Sector 7, Delhi
+🥊 *Crime Type:* Assault Cluster (Night)
+🕒 *Time:* 01:15 AM | Is_Night_Shift: TRUE
+📌 *GPS:* 28.5921°N, 77.0460°E
+🎯 *Confidence:* 87%
+
+🚔 Increase patrol frequency.
+Agent: Spatial + Temporal Analyst`;
+
+  showToast('amber', '⚠️', 'WARNING — Dwarka Sector 7', 
+    '<strong>Assault Cluster Predicted</strong><br>Confidence: 87% | Temporal Density: HIGH', msg);
+}
+
+function showToast(type, icon, title, body, waMsg) {
+  const container = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.innerHTML = `
+    <div class="toast-header"><span class="toast-icon">${icon}</span><span class="toast-title">${title}</span></div>
+    <div class="toast-body">${body}</div>
+  `;
+  container.appendChild(t);
+  setTimeout(() => t.remove(), 7000);
+  
+  // Queue the WA modal
+  setTimeout(() => { openModal(waMsg); }, 1000);
+}
+
+function openModal(msg) {
+  document.getElementById('waMsg').textContent = msg;
+  document.getElementById('waModal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('waModal').classList.remove('show');
+}
+
+function sendWhatsApp() {
+  closeModal();
+  const text = encodeURIComponent(document.getElementById('waMsg').textContent);
+  window.open(`https://wa.me/919811420448?text=${text}`, '_blank');
+}
+
+function resetDemo() {
+  isRunning = false;
+  document.getElementById('runBtn').disabled = false;
+  terminal.innerHTML = '<div class="log-line system">$ python crew_agent.py</div><div class="log-line">Waiting to initialize CrewAI...</div>';
+  ['hotzone1','hotzone2','ring1','ring2'].forEach(id => document.getElementById(id).style.display = 'none');
+  ['p1','p2','p3','p4','p5','p6'].forEach(id => {
+    document.getElementById(id).classList.remove('active', 'done');
+  });
+  document.getElementById('toastContainer').innerHTML = '';
+  closeModal();
+}
+</script>
+</body>
+</html>
